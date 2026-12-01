@@ -44,8 +44,8 @@ github.com/soulteary/audit-kit/v2 v2.1.8 h1:WUrzEzgXxXzKlLVwf6wO4K1AcQerpSLgHteE
 github.com/soulteary/audit-kit/v2 v2.1.8/go.mod h1:VpVybWYnPVBYSdLazsMXo7WSnJAmP4yRxeARffHBnDY=
 github.com/soulteary/cli-kit v1.9.4 h1:OC8fve9xyBeA+qytoA2m5lf6Q9mIEF+FrG50rDWJxsM=
 github.com/soulteary/cli-kit v1.9.4/go.mod h1:rvqFUEYl1Qujy+YQTrbkx8+4gi667FTYHSnemN7s3rA=
-github.com/soulteary/health-kit/v4 v4.0.9 h1:+rOS+V+CazkCel+p0ObfgHH9tUwfErmaPDxZueJS2wg=
-github.com/soulteary/health-kit/v4 v4.0.9/go.mod h1:jMFDsYHa1F5WE0TNFeA7ssPzd/tVf4G94lSPQ+jFACE=
+github.com/soulteary/health-kit/v4 v4.0.10 h1:qpABG9z82Vih45WLnbj4RF2EM1TYwMvxAGM+I1lBHyE=
+github.com/soulteary/health-kit/v4 v4.0.10/go.mod h1:Xm/3gd4GTJvePSGLaHzOtFrcGzCp04nUqoDygqzzwqo=
 github.com/soulteary/http-kit/v2 v2.1.2 h1:v9JgsI960mSN6IEzk/60Mtk0Rq3Jyt4hSpQ9cyd9sRU=
 github.com/soulteary/http-kit/v2 v2.1.2/go.mod h1:DWNVKpv/RuAEuo5+Sv5cCWxDUs2qL8jFAaZONG8M9g8=
 github.com/soulteary/logger-kit/v3 v3.0.7 h1:SLHkN3MOvC0zhUDjeP+eSNmo38nrh5b6LC6tlAkFzvM=
