@@ -10,7 +10,7 @@ require (
 	github.com/soulteary/cli-kit v1.9.4
 	github.com/soulteary/health-kit/v4 v4.0.9
 	github.com/soulteary/http-kit/v2 v2.1.2
-	github.com/soulteary/logger-kit/v3 v3.0.7
+	github.com/soulteary/logger-kit/v3 v3.0.8
 	github.com/soulteary/metrics-kit/v3 v3.0.7
 	github.com/soulteary/preflight-kit v1.0.3
 	github.com/soulteary/version-kit/v4 v4.0.6

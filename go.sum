@@ -48,8 +48,8 @@ github.com/soulteary/health-kit/v4 v4.0.9 h1:+rOS+V+CazkCel+p0ObfgHH9tUwfErmaPDx
 github.com/soulteary/health-kit/v4 v4.0.9/go.mod h1:jMFDsYHa1F5WE0TNFeA7ssPzd/tVf4G94lSPQ+jFACE=
 github.com/soulteary/http-kit/v2 v2.1.2 h1:v9JgsI960mSN6IEzk/60Mtk0Rq3Jyt4hSpQ9cyd9sRU=
 github.com/soulteary/http-kit/v2 v2.1.2/go.mod h1:DWNVKpv/RuAEuo5+Sv5cCWxDUs2qL8jFAaZONG8M9g8=
-github.com/soulteary/logger-kit/v3 v3.0.7 h1:SLHkN3MOvC0zhUDjeP+eSNmo38nrh5b6LC6tlAkFzvM=
-github.com/soulteary/logger-kit/v3 v3.0.7/go.mod h1:Uw+BsIKD7w4SrbM9ABJhM6L65NgFOXubyHG8pJyfN3s=
+github.com/soulteary/logger-kit/v3 v3.0.8 h1:LLQJ9vX8Xb4csTdbz8esvfNMrrn5mfy4+LpQMogUDI8=
+github.com/soulteary/logger-kit/v3 v3.0.8/go.mod h1:A9ZszdJAIDJOBNgFDQBn5hU4FLMHdqkyV/sf2w0fajw=
 github.com/soulteary/metrics-kit/v3 v3.0.7 h1:Zh+h7Xjl4MlfgqdRomfXkSF5xZVLeglBmJciyNldhOU=
 github.com/soulteary/metrics-kit/v3 v3.0.7/go.mod h1:HwJ6htdeIgq+zSDoyyG17YdzuL9qYINLxEH9987L5Mw=
 github.com/soulteary/preflight-kit v1.0.3 h1:XlLQRBX1F1wpUPjexuDvHJBDLFK0+bkcoBA+yhXzoIw=
