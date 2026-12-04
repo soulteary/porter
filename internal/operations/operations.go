@@ -126,34 +126,7 @@ func (r *Runtime) Observe(ctx context.Context, e observe.Event) {
 		entry = r.Log.Warn()
 	}
 	entry.Str("action", e.Action).Str("provider", e.Provider).Str("result", e.Result).Str("reason", e.Reason).Str("request_id", e.RequestID).Int("status", e.Status).Int64("duration_ms", e.Duration.Milliseconds()).Msg("authentication_request")
-	kind := audit.EventType("")
-	switch e.Action {
-	case "login_start":
-		if e.Result == "success" {
-			kind = "login_started"
-		} else {
-			kind = audit.EventLoginFailed
-		}
-	case "login_callback":
-		if e.Result == "success" {
-			kind = audit.EventLoginSuccess
-		} else {
-			kind = audit.EventLoginFailed
-		}
-	case "logout":
-		if e.Result == "success" {
-			kind = audit.EventLogout
-		} else {
-			kind = "logout_failed"
-		}
-	case "access_check", "identity_check":
-		if e.Result == "failure" {
-			kind = audit.EventAccessDenied
-		}
-	}
-	if e.Status == 429 {
-		kind = audit.EventRateLimited
-	}
+	kind := auditEventType(e)
 	if kind == "" {
 		return
 	}
@@ -341,4 +314,36 @@ func loopbackHost(value string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+func auditEventType(e observe.Event) audit.EventType {
+	kind := audit.EventType("")
+	switch e.Action {
+	case "login_start":
+		if e.Result == "success" {
+			kind = "login_started"
+		} else {
+			kind = audit.EventLoginFailed
+		}
+	case "login_callback":
+		if e.Result == "success" {
+			kind = audit.EventLoginSuccess
+		} else {
+			kind = audit.EventLoginFailed
+		}
+	case "logout":
+		if e.Result == "success" {
+			kind = audit.EventLogout
+		} else {
+			kind = "logout_failed"
+		}
+	case "access_check", "identity_check":
+		if e.Result == "failure" {
+			kind = audit.EventAccessDenied
+		}
+	}
+	if e.Status == 429 {
+		kind = audit.EventRateLimited
+	}
+	return kind
 }

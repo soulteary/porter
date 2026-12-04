@@ -111,77 +111,20 @@ func (c *Config) Validate() error {
 	if c.SessionSeconds == 0 {
 		c.SessionSeconds = 28800
 	}
-	if !webURL(c.PublicURL, c.Development) || !webURL(c.LandingURL, c.Development) {
-		return errors.New("public_url and landing_url require HTTPS (loopback HTTP allowed in development)")
+	if err := c.validateWebOrigin(); err != nil {
+		return err
 	}
-	if c.Development {
-		u, _ := url.Parse(c.PublicURL)
-		host, _, e := net.SplitHostPort(c.Listen)
-		if !loopback(u.Hostname()) || e != nil || !loopback(host) {
-			return errors.New("development requires a loopback public URL and listener")
-		}
-	}
-	landing, _ := url.Parse(c.LandingURL)
-	public, _ := url.Parse(c.PublicURL)
-	if origin(landing) != origin(public) {
-		return errors.New("landing_url must share public_url origin; cross-domain sessions are not supported")
-	}
-	u, _ := url.Parse(c.PublicURL)
-	if u.Path != "" && u.Path != "/" || (u.RawQuery != "" || u.ForceQuery) {
-		return errors.New("public_url must be an origin")
-	}
-	c.PublicURL = origin(public)
 	if len(c.ProxyKey) < 32 || !clean(c.ProxyKey) {
 		return errors.New("proxy_key must contain at least 32 characters without surrounding whitespace or control characters")
 	}
 	if c.SessionSeconds < 60 || c.SessionSeconds > 86400 {
 		return errors.New("session_seconds must be between 60 and 86400")
 	}
-	if (c.StargateURL == "") != (c.StargateSecret == "") {
-		return errors.New("stargate_url and stargate_secret must be configured together")
+	if err := c.validateStargate(); err != nil {
+		return err
 	}
-	if c.StargateURL != "" {
-		u, e := url.Parse(c.StargateURL)
-		if e != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" || (u.Scheme != "http" && u.Scheme != "https") || u.Path != "/_auth" {
-			return errors.New("stargate_url must be an HTTP(S) /_auth endpoint without credentials or query")
-		}
-		if u.Scheme == "http" && !loopback(u.Hostname()) && !c.AllowInsecureStargate {
-			return errors.New("non-loopback HTTP Stargate requires allow_insecure_stargate")
-		}
-		if len(c.StargateSecret) < 32 || !clean(c.StargateSecret) {
-			return errors.New("stargate_secret requires at least 32 characters")
-		}
-	}
-	if len(c.Providers) == 0 {
-		return errors.New("at least one provider is required")
-	}
-	for name, p := range c.Providers {
-		switch name {
-		case "github", "google", "wechat", "qq", "dingtalk":
-		default:
-			return errors.New("unsupported provider name")
-		}
-		if !clean(p.ClientID) || !clean(p.ClientSecret) {
-			return errors.New("enabled providers require client_id and client_secret")
-		}
-	}
-	seen := map[string]bool{}
-	for _, b := range c.Bindings {
-		p, ok := c.Providers[b.Provider]
-		if !ok || b.Namespace != p.ClientID || !clean(b.Subject) || !clean(b.UserID) {
-			return errors.New("binding requires enabled provider, matching client namespace, subject and user_id")
-		}
-		if (b.Mail == "") == (b.Phone == "") {
-			return errors.New("binding requires exactly one administrator-verified Warden mail or phone")
-		}
-		if b.Mail != "" && !clean(b.Mail) || b.Phone != "" && !clean(b.Phone) {
-			return errors.New("invalid binding contact")
-		}
-		key := b.Provider + "\x00" + b.Namespace + "\x00" + b.Subject
-		if seen[key] {
-			return errors.New("duplicate external identity binding")
-		}
-		seen[key] = true
+	if err := c.validateProviderBindings(); err != nil {
+		return err
 	}
 	return c.validateOperations()
 }
@@ -244,6 +187,109 @@ func (c *Config) validateOperations() error {
 	if o.ProbeTimeoutSeconds == 0 {
 		o.ProbeTimeoutSeconds = 2
 	}
+	if err := c.validateOperationsListener(); err != nil {
+		return err
+	}
+	if _, e := logger.ParseLevel(o.LogLevel); e != nil {
+		return errors.New("invalid operations.log_level")
+	}
+	if o.AuditQueueSize < 1 || o.AuditQueueSize > 65536 {
+		return errors.New("operations.audit_queue_size must be between 1 and 65536")
+	}
+	if o.ProbeTimeoutSeconds < 1 || o.ProbeTimeoutSeconds > 10 {
+		return errors.New("operations.probe_timeout_seconds must be between 1 and 10")
+	}
+	audit, e := filepath.Abs(o.AuditFile)
+	if e != nil {
+		return errors.New("invalid audit file path")
+	}
+	database, e := filepath.Abs(c.Database)
+	if e != nil || audit == database {
+		return errors.New("audit file must be separate from the session database")
+	}
+	return nil
+}
+
+func (c *Config) validateWebOrigin() error {
+	if !webURL(c.PublicURL, c.Development) || !webURL(c.LandingURL, c.Development) {
+		return errors.New("public_url and landing_url require HTTPS (loopback HTTP allowed in development)")
+	}
+	if c.Development {
+		u, _ := url.Parse(c.PublicURL)
+		host, _, e := net.SplitHostPort(c.Listen)
+		if !loopback(u.Hostname()) || e != nil || !loopback(host) {
+			return errors.New("development requires a loopback public URL and listener")
+		}
+	}
+	landing, _ := url.Parse(c.LandingURL)
+	public, _ := url.Parse(c.PublicURL)
+	if origin(landing) != origin(public) {
+		return errors.New("landing_url must share public_url origin; cross-domain sessions are not supported")
+	}
+	u, _ := url.Parse(c.PublicURL)
+	if u.Path != "" && u.Path != "/" || (u.RawQuery != "" || u.ForceQuery) {
+		return errors.New("public_url must be an origin")
+	}
+	c.PublicURL = origin(public)
+	return nil
+}
+
+func (c *Config) validateStargate() error {
+	if (c.StargateURL == "") != (c.StargateSecret == "") {
+		return errors.New("stargate_url and stargate_secret must be configured together")
+	}
+	if c.StargateURL != "" {
+		u, e := url.Parse(c.StargateURL)
+		if e != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" || (u.Scheme != "http" && u.Scheme != "https") || u.Path != "/_auth" {
+			return errors.New("stargate_url must be an HTTP(S) /_auth endpoint without credentials or query")
+		}
+		if u.Scheme == "http" && !loopback(u.Hostname()) && !c.AllowInsecureStargate {
+			return errors.New("non-loopback HTTP Stargate requires allow_insecure_stargate")
+		}
+		if len(c.StargateSecret) < 32 || !clean(c.StargateSecret) {
+			return errors.New("stargate_secret requires at least 32 characters")
+		}
+	}
+	return nil
+}
+
+func (c *Config) validateProviderBindings() error {
+	if len(c.Providers) == 0 {
+		return errors.New("at least one provider is required")
+	}
+	for name, p := range c.Providers {
+		switch name {
+		case "github", "google", "wechat", "qq", "dingtalk":
+		default:
+			return errors.New("unsupported provider name")
+		}
+		if !clean(p.ClientID) || !clean(p.ClientSecret) {
+			return errors.New("enabled providers require client_id and client_secret")
+		}
+	}
+	seen := map[string]bool{}
+	for _, b := range c.Bindings {
+		p, ok := c.Providers[b.Provider]
+		if !ok || b.Namespace != p.ClientID || !clean(b.Subject) || !clean(b.UserID) {
+			return errors.New("binding requires enabled provider, matching client namespace, subject and user_id")
+		}
+		if (b.Mail == "") == (b.Phone == "") {
+			return errors.New("binding requires exactly one administrator-verified Warden mail or phone")
+		}
+		if b.Mail != "" && !clean(b.Mail) || b.Phone != "" && !clean(b.Phone) {
+			return errors.New("invalid binding contact")
+		}
+		key := b.Provider + "\x00" + b.Namespace + "\x00" + b.Subject
+		if seen[key] {
+			return errors.New("duplicate external identity binding")
+		}
+		seen[key] = true
+	}
+	return nil
+}
+
+func (c *Config) validateOperationsListener() error {
+	o := &c.Operations
 	host, port, e := net.SplitHostPort(o.Listen)
 	if e != nil {
 		return errors.New("operations.listen requires host:port")
@@ -260,23 +306,6 @@ func (c *Config) validateOperations() error {
 	}
 	if o.Key != "" && (o.Key == c.ProxyKey || o.Key == c.StargateSecret) {
 		return errors.New("operations.key must differ from proxy_key and stargate_secret")
-	}
-	if _, e = logger.ParseLevel(o.LogLevel); e != nil {
-		return errors.New("invalid operations.log_level")
-	}
-	if o.AuditQueueSize < 1 || o.AuditQueueSize > 65536 {
-		return errors.New("operations.audit_queue_size must be between 1 and 65536")
-	}
-	if o.ProbeTimeoutSeconds < 1 || o.ProbeTimeoutSeconds > 10 {
-		return errors.New("operations.probe_timeout_seconds must be between 1 and 10")
-	}
-	audit, e := filepath.Abs(o.AuditFile)
-	if e != nil {
-		return errors.New("invalid audit file path")
-	}
-	database, e := filepath.Abs(c.Database)
-	if e != nil || audit == database {
-		return errors.New("audit file must be separate from the session database")
 	}
 	return nil
 }
