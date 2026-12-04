@@ -240,7 +240,7 @@ func (c *Config) validateStargate() error {
 	}
 	if c.StargateURL != "" {
 		u, e := url.Parse(c.StargateURL)
-		if e != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" || (u.Scheme != "http" && u.Scheme != "https") || u.Path != "/_auth" {
+		if e != nil || !validStargateAuthURL(u) {
 			return errors.New("stargate_url must be an HTTP(S) /_auth endpoint without credentials or query")
 		}
 		if u.Scheme == "http" && !loopback(u.Hostname()) && !c.AllowInsecureStargate {
@@ -253,7 +253,12 @@ func (c *Config) validateStargate() error {
 	return nil
 }
 
-func (c *Config) validateProviderBindings() error {
+func validStargateAuthURL(u *url.URL) bool {
+	return (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.Path == "/_auth" &&
+		u.User == nil && u.RawQuery == "" && !u.ForceQuery && u.Fragment == "" && u.Opaque == ""
+}
+
+func (c *Config) validateProviders() error {
 	if len(c.Providers) == 0 {
 		return errors.New("at least one provider is required")
 	}
@@ -266,6 +271,13 @@ func (c *Config) validateProviderBindings() error {
 		if !clean(p.ClientID) || !clean(p.ClientSecret) {
 			return errors.New("enabled providers require client_id and client_secret")
 		}
+	}
+	return nil
+}
+
+func (c *Config) validateProviderBindings() error {
+	if err := c.validateProviders(); err != nil {
+		return err
 	}
 	seen := map[string]bool{}
 	for _, b := range c.Bindings {
