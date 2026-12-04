@@ -91,39 +91,11 @@ func (a *OAuth) AuthorizationURL(state, verifier, nonce string) string {
 }
 func (a *OAuth) Exchange(ctx context.Context, code, verifier, nonce string) (Identity, error) {
 	id := Identity{Provider: a.Name, Namespace: a.Config.ClientID}
-	if a.Name == "wechat" {
-		q := url.Values{"appid": {a.Config.ClientID}, "secret": {a.Config.ClientSecret}, "code": {code}, "grant_type": {"authorization_code"}}
-		var r struct {
-			AccessToken string `json:"access_token"`
-			OpenID      string `json:"openid"`
-			ErrCode     int    `json:"errcode"`
-		}
-		if e := a.getJSONWith(ctx, a.exchangeClient(), a.Config.Endpoint.TokenURL+"?"+q.Encode(), "", &r); e != nil || r.ErrCode != 0 || r.AccessToken == "" || r.OpenID == "" {
-			return id, errors.New("WeChat exchange failed")
-		}
-		id.Subject = r.OpenID
-		return id, nil
-	}
-	if a.Name == "qq" {
-		q := url.Values{"grant_type": {"authorization_code"}, "client_id": {a.Config.ClientID}, "client_secret": {a.Config.ClientSecret}, "code": {code}, "redirect_uri": {a.Config.RedirectURL}, "fmt": {"json"}}
-		var token struct {
-			AccessToken string          `json:"access_token"`
-			Error       json.RawMessage `json:"error"`
-		}
-		if e := a.getJSONWith(ctx, a.exchangeClient(), a.Config.Endpoint.TokenURL+"?"+q.Encode(), "", &token); e != nil || len(token.Error) > 0 || token.AccessToken == "" {
-			return id, errors.New("QQ exchange failed")
-		}
-		q = url.Values{"access_token": {token.AccessToken}, "fmt": {"json"}}
-		var user struct {
-			ClientID string          `json:"client_id"`
-			OpenID   string          `json:"openid"`
-			Error    json.RawMessage `json:"error"`
-		}
-		if e := a.getJSON(ctx, a.identityURL+"?"+q.Encode(), "", &user); e != nil || len(user.Error) > 0 || user.ClientID != a.Config.ClientID || user.OpenID == "" {
-			return id, errors.New("QQ identity failed")
-		}
-		id.Subject = user.OpenID
-		return id, nil
+	switch a.Name {
+	case "wechat":
+		return a.exchangeWeChat(ctx, code, id)
+	case "qq":
+		return a.exchangeQQ(ctx, code, id)
 	}
 	opts := []oauth2.AuthCodeOption{oauth2.VerifierOption(verifier)}
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, a.exchangeClient())
@@ -141,38 +113,82 @@ func (a *OAuth) Exchange(ctx context.Context, code, verifier, nonce string) (Ide
 		return id, errors.New("token exchange failed")
 	}
 	if a.Name == "google" {
-		raw, ok := token.Extra("id_token").(string)
-		if !ok {
-			return id, errors.New("missing ID token")
-		}
-		t, e := a.Verifier.Verify(oidc.ClientContext(ctx, a.Client), raw)
-		if e != nil {
-			return id, errors.New("invalid ID token")
-		}
-		if nonce == "" || subtle.ConstantTimeCompare([]byte(t.Nonce), []byte(nonce)) != 1 || t.Subject == "" {
-			return id, errors.New("invalid ID token nonce or subject")
-		}
-		if t.AccessTokenHash != "" {
-			if e = t.VerifyAccessToken(token.AccessToken); e != nil {
-				return id, errors.New("invalid access token hash")
-			}
-		}
-		var claims struct {
-			AZP string `json:"azp"`
-		}
-		if e = t.Claims(&claims); e != nil {
-			return id, errors.New("invalid ID token claims")
-		}
-		if (len(t.Audience) > 1 && claims.AZP == "") || (claims.AZP != "" && claims.AZP != a.Config.ClientID) {
-			return id, errors.New("invalid authorized party")
-		}
-		id.Subject = t.Subject
-		return id, nil
+		return a.verifyGoogleIdentity(ctx, token, nonce, id)
 	}
+	return a.fetchGitHubIdentity(ctx, token.AccessToken, id)
+}
+
+func (a *OAuth) exchangeWeChat(ctx context.Context, code string, id Identity) (Identity, error) {
+	q := url.Values{"appid": {a.Config.ClientID}, "secret": {a.Config.ClientSecret}, "code": {code}, "grant_type": {"authorization_code"}}
+	var r struct {
+		AccessToken string `json:"access_token"`
+		OpenID      string `json:"openid"`
+		ErrCode     int    `json:"errcode"`
+	}
+	if e := a.getJSONWith(ctx, a.exchangeClient(), a.Config.Endpoint.TokenURL+"?"+q.Encode(), "", &r); e != nil || r.ErrCode != 0 || r.AccessToken == "" || r.OpenID == "" {
+		return id, errors.New("WeChat exchange failed")
+	}
+	id.Subject = r.OpenID
+	return id, nil
+}
+
+func (a *OAuth) exchangeQQ(ctx context.Context, code string, id Identity) (Identity, error) {
+	q := url.Values{"grant_type": {"authorization_code"}, "client_id": {a.Config.ClientID}, "client_secret": {a.Config.ClientSecret}, "code": {code}, "redirect_uri": {a.Config.RedirectURL}, "fmt": {"json"}}
+	var token struct {
+		AccessToken string          `json:"access_token"`
+		Error       json.RawMessage `json:"error"`
+	}
+	if e := a.getJSONWith(ctx, a.exchangeClient(), a.Config.Endpoint.TokenURL+"?"+q.Encode(), "", &token); e != nil || len(token.Error) > 0 || token.AccessToken == "" {
+		return id, errors.New("QQ exchange failed")
+	}
+	q = url.Values{"access_token": {token.AccessToken}, "fmt": {"json"}}
+	var user struct {
+		ClientID string          `json:"client_id"`
+		OpenID   string          `json:"openid"`
+		Error    json.RawMessage `json:"error"`
+	}
+	if e := a.getJSON(ctx, a.identityURL+"?"+q.Encode(), "", &user); e != nil || len(user.Error) > 0 || user.ClientID != a.Config.ClientID || user.OpenID == "" {
+		return id, errors.New("QQ identity failed")
+	}
+	id.Subject = user.OpenID
+	return id, nil
+}
+
+func (a *OAuth) verifyGoogleIdentity(ctx context.Context, token *oauth2.Token, nonce string, id Identity) (Identity, error) {
+	raw, ok := token.Extra("id_token").(string)
+	if !ok {
+		return id, errors.New("missing ID token")
+	}
+	t, e := a.Verifier.Verify(oidc.ClientContext(ctx, a.Client), raw)
+	if e != nil {
+		return id, errors.New("invalid ID token")
+	}
+	if nonce == "" || subtle.ConstantTimeCompare([]byte(t.Nonce), []byte(nonce)) != 1 || t.Subject == "" {
+		return id, errors.New("invalid ID token nonce or subject")
+	}
+	if t.AccessTokenHash != "" {
+		if e = t.VerifyAccessToken(token.AccessToken); e != nil {
+			return id, errors.New("invalid access token hash")
+		}
+	}
+	var claims struct {
+		AZP string `json:"azp"`
+	}
+	if e = t.Claims(&claims); e != nil {
+		return id, errors.New("invalid ID token claims")
+	}
+	if (len(t.Audience) > 1 && claims.AZP == "") || (claims.AZP != "" && claims.AZP != a.Config.ClientID) {
+		return id, errors.New("invalid authorized party")
+	}
+	id.Subject = t.Subject
+	return id, nil
+}
+
+func (a *OAuth) fetchGitHubIdentity(ctx context.Context, accessToken string, id Identity) (Identity, error) {
 	var user struct {
 		ID json.Number `json:"id"`
 	}
-	if e = a.getJSON(ctx, a.identityURL, token.AccessToken, &user); e != nil {
+	if e := a.getJSON(ctx, a.identityURL, accessToken, &user); e != nil {
 		return id, errors.New("GitHub identity failed")
 	}
 	n, e := strconv.ParseInt(user.ID.String(), 10, 64)
