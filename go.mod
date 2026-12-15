@@ -12,7 +12,7 @@ require (
 	github.com/soulteary/http-kit/v2 v2.1.3
 	github.com/soulteary/logger-kit/v3 v3.0.9
 	github.com/soulteary/metrics-kit/v3 v3.0.9
-	github.com/soulteary/preflight-kit v1.0.3
+	github.com/soulteary/preflight-kit v1.0.4
 	github.com/soulteary/version-kit/v4 v4.0.8
 	go.etcd.io/bbolt v1.5.0
 	golang.org/x/oauth2 v0.38.0
